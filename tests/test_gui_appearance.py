@@ -166,7 +166,8 @@ def test_appearance_in_the_browser(tmp_path):
             with page.expect_response(saved):
                 page.keyboard.press("ArrowRight")
             assert page.evaluate(theme) == "dark"
-            page.keyboard.press("ArrowLeft")
+            with page.expect_response(saved):  # its own save, so the next wait isn't for this one
+                page.keyboard.press("ArrowLeft")
             with page.expect_response(saved):
                 page.keyboard.press("ArrowLeft")
             assert page.locator('input[name="appearance"]:checked').get_attribute("value") == "system"

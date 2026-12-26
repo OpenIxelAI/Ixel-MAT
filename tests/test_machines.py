@@ -274,6 +274,16 @@ def test_asking_ssh_whether_it_has_an_option():
     assert ssh._takes_option(program, "NoSuchOptionAnywhere=1", ()) is False
 
 
+def test_asking_ssh_reads_no_config_in_a_way_every_ssh_knows(monkeypatch):
+    """-F none, never os.devnull: Git for Windows' ssh fails on a file called nul, and KnownHostsCommand=none
+    was then left off as if it couldn't take it."""
+    asked = []
+    monkeypatch.setattr(ssh.subprocess, "run",
+                        lambda args, **_: asked.append(args) or ssh.subprocess.CompletedProcess(args, 0))
+    assert ssh._takes_option("ssh-for-this-test", "BatchMode=yes", ()) is True
+    assert asked[0][1:3] == ["-F", "none"]
+
+
 def test_one_change_at_a_time_across_programs(tmp_path):
     import subprocess
     target = tmp_path / "machines.json"

@@ -327,7 +327,6 @@ def validate_config(config: dict[str, Any]) -> list[str]:
     Empty list = valid.
     """
     issues: list[str] = []
-    source = config.get("_source", "unknown")
 
     agents = config.get("agents", {})
     if not agents:

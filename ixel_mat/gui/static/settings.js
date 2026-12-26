@@ -63,6 +63,62 @@ let forgetting = false;   // Forget waits for a second press
 export function start(options) {
   if (options && options.changed) changed = options.changed;
   $("#settings-docs").addEventListener("click", openDocs);
+  const scroller = $("#view-settings .scroller");
+  scroller.addEventListener("scroll", markSection, { passive: true });
+  // Scrolling by hand takes over from a section picked in the list
+  for (const kind of ["wheel", "touchmove", "keydown", "pointerdown"]) {
+    scroller.addEventListener(kind, (e) => { if (!e.target.closest("#settings-nav")) pickedSection = ""; }, { passive: true });
+  }
+}
+
+// ── The list of sections ────────────────────────────────────────────────────
+
+let pickedSection = "";  // the one just picked: it stays marked even when the page is too short to bring it to the top
+
+const sections = () => $$("#view-settings .set-group h2[id]");
+
+function renderNav() {
+  const nav = $("#settings-nav");
+  const heads = sections();
+  const names = heads.map((h) => h.id).join(" ");
+  if (nav.dataset.sections !== names) {
+    nav.dataset.sections = names;
+    nav.replaceChildren(...heads.map((h) => {
+      const button = el("button", { type: "button", "data-section": h.id }, h.textContent);
+      button.addEventListener("click", () => openSection(h.id));
+      return button;
+    }));
+  }
+  markSection();
+}
+
+function openSection(id) {
+  const head = document.getElementById(id);  // as it is now: the page may have been redrawn since
+  if (!head) return;
+  pickedSection = id;
+  head.tabIndex = -1;
+  head.focus({ preventScroll: true });
+  head.closest(".set-group").scrollIntoView({ block: "start" });
+  markSection();
+}
+
+function markSection() {
+  if ($("#view-settings").hidden) return;
+  const scroller = $("#view-settings .scroller");
+  const heads = sections();
+  const line = scroller.getBoundingClientRect().top + 90;
+  const above = heads.filter((h) => h.getBoundingClientRect().top <= line);
+  const atEnd = scroller.scrollTop > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 2;
+  const now = (heads.find((h) => h.id === pickedSection) || (atEnd ? heads.at(-1) : above.at(-1)) || heads[0] || {}).id;
+  for (const button of $$("#settings-nav button")) {
+    const on = button.dataset.section === now;
+    if (on === (button.getAttribute("aria-current") === "true")) continue;
+    if (on) button.setAttribute("aria-current", "true");
+    else button.removeAttribute("aria-current");
+    // On a narrow window the list is a row that scrolls sideways
+    const nav = $("#settings-nav");
+    if (on) nav.scrollLeft = button.offsetLeft - (nav.clientWidth - button.offsetWidth) / 2;
+  }
 }
 
 // Ixel opens the docs in your own browser: a link here would open them in Ixel's window instead
@@ -265,6 +321,7 @@ function render() {
 
   $("#settings-where").textContent = data && data.source ? "Saved as you change them" : "";
   root.replaceChildren(...build().filter(Boolean));
+  renderNav();
 
   for (const input of $$("input[data-key]", root)) {
     if (Object.hasOwn(typed, input.dataset.key)) input.value = typed[input.dataset.key];

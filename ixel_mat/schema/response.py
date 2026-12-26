@@ -8,8 +8,6 @@ consensus is just vibes.
 
 from dataclasses import dataclass, field
 from enum import Enum
-from time import time
-from typing import Optional
 import json
 import re
 

@@ -799,6 +799,7 @@ function renderConversation(toBottom = false) {
 function emptyState() {
   const point = (name, title, text) => el("li", {}, icon(name), el("div", {}, el("strong", {}, title), el("span", {}, text)));
   return el("div", { class: "agent-hint" },
+    el("span", { class: "board-message-icon" }, icon("zap")),
     el("h2", {}, "What should the agent do?"),
     el("ul", {},
       point("file", "It reads on its own", "It lists, reads and searches files in the folder you pick, and nothing outside it."),

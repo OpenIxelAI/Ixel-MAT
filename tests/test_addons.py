@@ -1127,8 +1127,15 @@ def test_the_check_sees_no_keys_from_your_shell(skill, tmp_path, monkeypatch):
     names = set(result.messages[0].split()[1:])
     assert "OPENAI_API_KEY" not in names and "SOME_TOKEN" not in names
     # macOS itself adds __CF_USER_TEXT_ENCODING (a language setting, no secret) to every program it starts
-    added_by_macos = {"__CF_USER_TEXT_ENCODING"} if sys.platform == "darwin" else set()
-    assert {name.upper() for name in names} - added_by_macos <= set(addons.CHECK_ENV)
+    # and Python from the Microsoft Store sets PYTHONUSERBASE (a folder of its own) as it starts
+    added = {"darwin": {"__CF_USER_TEXT_ENCODING"}, "win32": {"PYTHONUSERBASE"}}.get(sys.platform, set())
+    assert {name.upper() for name in names} - added <= set(addons.CHECK_ENV)
+
+
+def test_the_check_is_told_the_system_drive(monkeypatch):
+    """Without it, Windows makes a folder really called %SystemDrive% beside the diagram."""
+    monkeypatch.setenv("SystemDrive", "C:")
+    assert "C:" in [value for name, value in addons.check_env().items() if name.upper() == "SYSTEMDRIVE"]
 
 
 # ── Making a diagram ─────────────────────────────────────────────────────────

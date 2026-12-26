@@ -71,6 +71,7 @@
       <header class="topbar">
         <button type="button" class="icon-btn only-narrow" id="open-sidebar" aria-label="Open sidebar"><i data-icon="menu"></i></button>
         <h1 class="convo-title" id="convo-title">New conversation</h1>
+        <span id="convo-copy" hidden></span>
         <span class="local-pill" title="The page and its server run only on this computer (127.0.0.1)"><i data-icon="lock"></i>Local</span>
       </header>
 
@@ -83,6 +84,7 @@
             <h2 id="empty-title">Ask the panel</h2>
             <p class="lede" id="empty-lede"></p>
             <ol class="flow" id="flow" aria-label="What happens when you ask"></ol>
+            <div class="starters" id="starters" role="group" aria-label="Ways to start"></div>
             <p class="keys"><kbd id="key-mod"></kbd><kbd>Enter</kbd> to ask <span aria-hidden="true">·</span> <kbd>/</kbd> to start typing</p>
           </section>
 
@@ -91,6 +93,7 @@
       </div>
 
       <div class="dock">
+        <button type="button" class="jump" id="jump" aria-label="Go to the newest" title="Go to the newest" hidden><i data-icon="chevron"></i><span>Newest</span></button>
         <section class="composer" aria-label="Ask the panel">
           <div class="followup" id="followup" hidden>
             <i data-icon="reply"></i>
@@ -252,7 +255,8 @@
       <span class="page-sub" id="settings-docs-note" role="status"></span>
       <button type="button" class="btn" id="settings-docs" title="Ixel's docs, in your browser"><i data-icon="book"></i><span>Docs</span></button>
     </header>
-    <div class="scroller">
+    <div class="scroller settings-scroller">
+      <nav class="settings-nav" id="settings-nav" aria-label="Settings sections"></nav>
       <div class="page-wrap">
         <div id="settings-appearance"></div>
         <div id="settings-body"></div>

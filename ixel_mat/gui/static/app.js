@@ -22,6 +22,9 @@ const VIEWS = {
 const HOME = "ask";
 let current = null;
 
+// Alt+1 to Alt+6 go to the views in the rail's order (Control on a Mac, where Option types characters)
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
 function wanted() {
   const match = location.hash.match(/^#\/([a-z]+)$/);
   const view = match && match[1];
@@ -40,20 +43,32 @@ function show(view, focus) {
     if (button.dataset.view === view) button.setAttribute("aria-current", "page");
     else button.removeAttribute("aria-current");
   }
-  document.title = view === HOME ? "Ixel" : `${VIEWS[view].title} · Ixel`;
+  document.title = view === HOME ? ask.title() : `${VIEWS[view].title} · Ixel`;
   if (VIEWS[view].module.shown) VIEWS[view].module.shown();
   if (focus) (view === HOME ? $("#question") : $(`#view-${view} .page-title`)).focus();
 }
 
 let moved = false;  // the person chose a view (rather than the page opening on one)
-for (const button of $$(".rail-item")) {
-  button.addEventListener("click", () => {
-    moved = true;
-    const hash = `#/${button.dataset.view}`;
-    if (location.hash === hash) show(button.dataset.view, true);
-    else location.hash = hash;
-  });
+function go(view) {
+  moved = true;
+  const hash = `#/${view}`;
+  if (location.hash === hash) show(view, true);
+  else location.hash = hash;
 }
+$$(".rail-item").forEach((button, i) => {
+  button.addEventListener("click", () => go(button.dataset.view));
+  button.title = `${VIEWS[button.dataset.view].title} (${MAC ? "⌃" : "Alt+"}${i + 1})`;
+  button.setAttribute("aria-keyshortcuts", `${MAC ? "Control" : "Alt"}+${i + 1}`);
+});
+document.addEventListener("keydown", (e) => {
+  const held = MAC ? e.ctrlKey && !e.altKey : e.altKey && !e.ctrlKey;  // AltGr is both: it types a character
+  if (!held || e.metaKey || e.shiftKey || $("dialog[open]")) return;
+  const digit = /^Digit([1-9])$/.exec(e.code);
+  const button = digit && $$(".rail-item")[Number(digit[1]) - 1];
+  if (!button || button.hidden) return;
+  e.preventDefault();
+  go(button.dataset.view);
+});
 window.addEventListener("hashchange", () => show(wanted(), moved));
 
 health.start({ dot: $(".rail-item[data-view=health] .rail-dot") });

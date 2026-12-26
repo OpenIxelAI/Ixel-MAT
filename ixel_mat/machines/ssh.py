@@ -141,8 +141,9 @@ def stops_known_hosts_command(ssh: str) -> bool:
 
 @functools.lru_cache(maxsize=8)
 def _takes_option(ssh: str, option: str, stamp: tuple) -> bool:
+    # -F none, not os.devnull: Git for Windows' ssh looks for a file called nul, and would seem to take no option
     try:
-        result = subprocess.run([ssh, "-F", os.devnull, "-o", option, "-G", "localhost"], stdin=subprocess.DEVNULL,
+        result = subprocess.run([ssh, "-F", "none", "-o", option, "-G", "localhost"], stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=5, env=quiet_env(), **_quiet())
     except (OSError, subprocess.SubprocessError):
         return False
