@@ -78,12 +78,20 @@ function showNotice(message, kind = "info") {
 
 const hideNotice = () => { $("#notice").hidden = true; };
 
-function toast(title, text) {
-  const box = el("div", { class: "toast", title: "Click to dismiss" }, icon("trophy"),
-    el("div", {}, el("b", {}, title), text ? el("span", {}, text) : null));
+// action: { label, run } adds a button, like Undo
+function toast(title, text, { sign = "trophy", action = null } = {}) {
+  const box = el("div", { class: "toast", title: "Click to dismiss" }, icon(sign),
+    el("div", { class: "toast-text" }, el("b", {}, title), text ? el("span", {}, text) : null));
+  if (action) {
+    const button = el("button", { type: "button", class: "btn" }, action.label);
+    button.addEventListener("click", action.run);  // and the click goes on to dismiss the toast
+    box.append(button);
+  }
   box.addEventListener("click", () => box.remove());
   $("#toasts").append(box);
-  setTimeout(() => box.remove(), 6000);
+  // Not while you're on it: a button mustn't go as you reach for it
+  const leave = () => (box.matches(":hover, :focus-within") ? setTimeout(leave, 1500) : box.remove());
+  setTimeout(leave, action ? 9000 : 6000);
 }
 
 // ── Panel (sidebar) ───────────────────────────────────────────────────────
@@ -345,7 +353,8 @@ function showSaves(s, bump) {
   badge.title = `Usage saver: ${s.saves} of ${s.runs} runs answered by your cheaper models` +
     (s.streak ? `, ${s.streak} in a row` : "");
   const rate = s.runs ? ` · ${Math.round((s.saves / s.runs) * 100)}%` : "";
-  $("#saves-sub").textContent = `${plural(s.runs, "saver run")}${rate}${s.streak ? ` · streak ${s.streak}` : ""}`;
+  $("#saves-sub").textContent = s.runs ? `${plural(s.runs, "saver run")}${rate}${s.streak ? ` · streak ${s.streak}` : ""}`
+    : "Ask in Saver mode to start counting";
   const meter = $("#saves-meter");
   meter.hidden = !s.next_milestone || !s.runs;
   if (s.next_milestone) {
@@ -422,18 +431,61 @@ function earlierFor(topic) {
     }));
 }
 
+// The window's title while Ask is on screen (app.js sets it for the other views)
+export const title = () => (active ? `${active.title} · Ixel` : "Ixel");
+
 function show(topic) {
   active = topic;
   for (const t of topics) t.thread.hidden = t !== topic;
   $("#empty").hidden = Boolean(topic);
   $("#convo-title").textContent = topic ? topic.title : "New conversation";
-  document.title = topic ? `${topic.title} · Ixel MAT` : "Ixel MAT";
+  if (!$("#view-ask").hidden) document.title = title();
   renderFollowup();
+  renderCopy();
   renderConvos();
   closeDrawer();
   const last = topic && topic.turns[topic.turns.length - 1];
   if (last) reveal(last.el);
   else scroller.scrollTop = 0;
+  renderJump();
+}
+
+// The conversation as Markdown: each question with the panel's verdict
+function asMarkdown(topic) {
+  return topic.turns.filter((t) => t.result && t.result.final).map(({ result: r }) => {
+    const f = r.final;
+    const list = (name, items) => (items.length ? `**${name}**\n\n${items.map((i) => `- ${i}`).join("\n")}` : "");
+    return [`## ${r.question.trim()}`, f.answer.trim(), list("Corrections", f.corrections),
+      list("Still disputed", f.disagreements),
+      `_${MODE_TITLES[r.mode] || r.mode}, ${f.confidence ? `${f.confidence} confidence, ` : ""}written by ${f.moderator_label}_`,
+    ].filter(Boolean).join("\n\n");
+  }).join("\n\n---\n\n");
+}
+
+function renderCopy() {
+  $("#convo-copy").hidden = !(active && active.turns.some((t) => t.result && t.result.final));
+}
+
+// Takes a conversation out of the list, and out of what Ixel keeps for a reload. Undo puts it back.
+function remove(topic) {
+  const at = topics.indexOf(topic);
+  if (at < 0 || topic.working || (current && current.turn.topic === topic)) return;
+  const shown = topic === active;
+  topics.splice(at, 1);
+  topic.thread.remove();
+  if (shown) show(null);
+  else renderConvos();
+  save();
+  $("#new-question").focus();
+  toast("Conversation removed", topic.title, { sign: "trash", action: { label: "Undo", run: () => {
+    if (topics.includes(topic)) return;
+    topics.splice(Math.min(at, topics.length), 0, topic);
+    $("#threads").append(topic.thread);
+    topic.thread.hidden = true;
+    if (shown && !active) show(topic);
+    else renderConvos();
+    save();
+  } } });
 }
 
 function startOver() {
@@ -449,12 +501,15 @@ function renderConvos() {
   }
   list.replaceChildren(...[...topics].reverse().map((t) => {
     const running = current && current.turn.topic === t;
-    const button = el("button", { type: "button", "aria-current": t === active ? "true" : "false", title: t.title },
+    const button = el("button", { type: "button", class: "convo", "aria-current": t === active ? "true" : "false", title: t.title },
       running ? el("i", { class: "spin", "aria-label": "running" }) : icon("message"),
       el("span", { class: "title" }, t.title),
       t.turns.length > 1 ? el("span", { class: "n" }, String(t.turns.length)) : null);
     button.addEventListener("click", () => show(t));
-    return el("li", {}, button);
+    if (running || t.working) return el("li", {}, button);  // stop it first
+    const label = `Remove ${t.title}`;
+    return el("li", {}, button, el("button", { type: "button", class: "icon-btn convo-remove", "aria-label": label,
+      title: "Remove", onclick: () => remove(t) }, icon("trash")));
   }));
 }
 
@@ -857,7 +912,18 @@ class Turn {
   fail(message) {
     this.note = message;
     this.noteKind = "error";
+    this.settleDraft();
     this.slot.append(el("div", { class: "notice error", role: "alert" }, icon("alert"), el("span", {}, message)));
+  }
+
+  // A verdict cut off partway: what came is kept to read, and no longer says it's being written
+  settleDraft() {
+    if (!this.draft) return;
+    this.draftBody.replaceChildren(renderMarkdown(this.draftText));
+    this.draftBody.classList.remove("streaming");
+    this.draft.setAttribute("aria-label", "Verdict, not finished");
+    $(".writing", this.draft).replaceChildren("not finished");
+    this.draft = null;
   }
 
   stop(message) {
@@ -1121,6 +1187,21 @@ function reveal(node) {
   scroller.scrollTop += node.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 16;
 }
 
+// "Newest" shows once you're more than a window's height up from the end of a conversation
+function renderJump() {
+  if (away) return;
+  const up = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  const button = $("#jump");
+  const hide = !active || up < Math.max(600, scroller.clientHeight);
+  if (hide && button === document.activeElement) $("#question").focus({ preventScroll: true });
+  button.hidden = hide;
+}
+
+function jump() {
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  scroller.scrollTo({ top: scroller.scrollHeight, behavior: calm ? "auto" : "smooth" });
+}
+
 // Keeps the newest text in view while it streams, unless you've scrolled up to read
 // (or you're reading another conversation)
 function follow(turn, update) {
@@ -1293,6 +1374,8 @@ class HandoffCard {
   }
 
   async run(runButton, cancel, count) {
+    this.topic.working = true;  // its conversation can't be removed meanwhile
+    renderConvos();
     runButton.disabled = true;
     cancel.remove();
     this.busy(true);
@@ -1319,6 +1402,9 @@ class HandoffCard {
       if (this.actions) this.actions.remove();
       this.body.append(el("p", { class: "handoff-error" }, icon("alert"), el("span", {}, e.message)));
       this.setStatus("");
+    } finally {
+      this.topic.working = false;
+      renderConvos();
     }
   }
 }
@@ -1668,6 +1754,7 @@ async function ask() {
     }
     renderFollowup();
     renderConvos();
+    renderCopy();
     save();
     if (panelStale) {
       panelStale = false;
@@ -1724,7 +1811,34 @@ function grow() {
   box.style.height = `${Math.min(box.scrollHeight, Math.round(window.innerHeight * 0.4))}px`;
   const code = $("#material").value.trim();
   $("#ask").classList.toggle("blank", !box.value.trim() && !code && !attached.length);
+  $("#starters").classList.toggle("away", Boolean(box.value.trim() || code || attached.length));
   $("#attach-toggle").classList.toggle("has-code", Boolean(code));
+}
+
+// ── Ways to start, on the empty page ──────────────────────────────────────
+
+// Each begins a question for you to finish; nothing is sent. They go once there's something in the box.
+const STARTERS = [
+  { sign: "scale", title: "Weigh a decision", text: "Help me decide between these options: " },
+  { sign: "code", title: "Review some code", text: "Review the attached code for bugs and anything unclear.", code: true },
+  { sign: "bug", title: "Explain an error", text: "What causes this error, and how do I fix it?\n\n" },
+  { sign: "check", title: "Check a claim", text: "Is this true? Say what it depends on: " },
+];
+
+function renderStarters() {
+  $("#starters").replaceChildren(...STARTERS.map((s) => {
+    const button = el("button", { type: "button", class: "starter" }, icon(s.sign), el("span", {}, s.title));
+    button.addEventListener("click", () => {
+      const box = $("#question");
+      box.focus();
+      putInQuestion(s.text, true);
+      if (!s.code) return;
+      $("#attach").hidden = false;
+      $("#attach-toggle").setAttribute("aria-expanded", "true");
+      $("#material").focus();
+    });
+    return button;
+  }));
 }
 
 // ── Pictures attached to the next question ────────────────────────────────
@@ -2301,6 +2415,7 @@ export function shown() {
   grow();  // measured while hidden, the box would have no height
   if (node && node.isConnected) reveal(node);
   else if (following) scroller.scrollTop = scroller.scrollHeight;
+  renderJump();
 }
 
 // ── Wiring ────────────────────────────────────────────────────────────────
@@ -2314,7 +2429,12 @@ $("#stop").addEventListener("click", () => current && current.controller.abort()
 $("#new-question").addEventListener("click", startOver);
 $("#followup-new").addEventListener("click", startOver);
 $("#open-sidebar").addEventListener("click", openDrawer);
-$("#close-sidebar").addEventListener("click", closeDrawer);
+$("#close-sidebar").addEventListener("click", () => { closeDrawer(); $("#open-sidebar").focus(); });
+$("#jump").addEventListener("click", jump);
+scroller.addEventListener("scroll", renderJump, { passive: true });
+new ResizeObserver(renderJump).observe($("#threads"));  // the conversation grew, or its details were opened
+$("#convo-copy").replaceChildren(copyButton(() => (active ? asMarkdown(active) : ""), "Copy the conversation as Markdown"));
+renderStarters();
 $("#scrim").addEventListener("click", closeDrawer);
 $("#attach-toggle").addEventListener("click", toggleAttach);
 const diagramToggle = $("#diagram-toggle");
@@ -2393,6 +2513,7 @@ document.addEventListener("keydown", (e) => {
     $("#question").focus();
   } else if (e.key === "Escape" && document.body.classList.contains("drawer-open")) {
     closeDrawer();
+    $("#open-sidebar").focus();
   }
 });
 const modeButtons = $$(".modes button");

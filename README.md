@@ -72,7 +72,8 @@ with pipx or uv, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Use it
 
 - **App:** **Ixel** in the Start Menu, Applications or your app menu, or `ixel app`.
-- **Ask:** the panel. Several models answer, grade each other blind, and one verdict comes back.
+- **Ask:** the panel. Several models answer, grade each other blind, and one verdict comes back. Copy a whole
+  conversation as Markdown, or remove it from the list (with Undo).
 - **Board:** [Handoff's](https://ixelai.com/handoff/) board for a project; it needs Handoff. For a task that changes
   files, pick a model or a chain of models, and the effort for each. Each task shows what it cost, and the run
   form says who takes over if a model hits its usage limit. **Merge** puts a task's branch into the branch checked
@@ -85,6 +86,7 @@ with pipx or uv, see [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Machines:** your servers over SSH: connect to one, or run one command on several.
 - **Health:** whether each part of Ixel is ready, and the one line that fixes what isn't.
 - **Settings:** which models are on the panel and how each one thinks, the default mode, and your keys.
+- **Shortcuts:** Alt+1 to Alt+6 go between the pages (Control on a Mac), and `/` starts a question in Ask.
 - **Terminal:** `ixel`, then type a question. `/review`, `/saver` and the rest are in [the terminal guide](https://ixelai.com/docs/terminal/).
 - **Plugin** for Claude Desktop, Claude Code, Codex and Cursor: `ixel mcp --setup`, then ask your app for "a
   second opinion from the Ixel panel".

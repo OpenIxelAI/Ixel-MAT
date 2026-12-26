@@ -97,6 +97,7 @@ class WebSocketAgent(BaseAgent):
         self._ws = None
         self._listen_callback: Callable[[str], Awaitable[None]] | None = None
         self._reader_task: asyncio.Task | None = None
+        self._forwards: set[asyncio.Task] = set()  # kept here: asyncio alone may drop a task that's still running
         self._lock = asyncio.Lock()
 
         # Run tracking — keyed by runId for proper correlation
@@ -189,6 +190,9 @@ class WebSocketAgent(BaseAgent):
 
     async def disconnect(self) -> None:
         self._connected = False
+        for task in list(self._forwards):
+            if task is not asyncio.current_task():  # a listener may be the one disconnecting
+                task.cancel()
         # Unblock any waiting runs
         for evt in self._run_completions.values():
             evt.set()
@@ -382,9 +386,9 @@ class WebSocketAgent(BaseAgent):
                             evt.set()
                         elif self._listen_callback:
                             # fire-and-forget send() path — forward text to listener
-                            asyncio.create_task(
-                                self._forward_to_listener(payload)
-                            )
+                            task = asyncio.create_task(self._forward_to_listener(payload))
+                            self._forwards.add(task)
+                            task.add_done_callback(self._forwards.discard)
 
                 # ping → pong
                 elif ftype == "ping":

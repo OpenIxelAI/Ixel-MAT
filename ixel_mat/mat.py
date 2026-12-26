@@ -27,7 +27,7 @@ from rich.markdown import Markdown
 
 from ixel_mat import __version__, review_ui, stats, tui
 from ixel_mat.agents.base import BaseAgent
-from ixel_mat.asking import Confirm, LinePrompt, Prompt
+from ixel_mat.asking import Confirm, LinePrompt
 from ixel_mat.config.secrets import load_env
 from ixel_mat.config.loader import load_config, build_agent_configs, validate_config, print_config_status
 from ixel_mat.commands import build_help_groups, resolve_command_name

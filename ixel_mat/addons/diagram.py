@@ -310,8 +310,9 @@ class CheckResult:
         return {"ok": self.ok, "messages": list(self.messages), "ran": self.ran}
 
 
-# All the check gets from the environment: what Python needs to start, and no keys from your shell
-CHECK_ENV = ("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")
+# All the check gets from the environment: what Python needs to start, and no keys from your shell. Without
+# SYSTEMDRIVE, Windows leaves a folder really called %SystemDrive% beside your diagrams
+CHECK_ENV = ("PATH", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE")
 
 
 def check_env() -> dict[str, str]:
